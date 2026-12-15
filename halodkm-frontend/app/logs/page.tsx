@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/lib/auth-context';
@@ -22,25 +22,25 @@ export default function LogsPage() {
 
     const isAdmin = user?.role === 'admin';
 
-    useEffect(() => {
-        if (isAdmin) {
-            fetchLogs();
-        }
-    }, [isAdmin]);
-
-    const fetchLogs = async () => {
+    const fetchLogs = useCallback(async () => {
         setIsLoading(true);
         try {
             const response = await apiService.getAuditLogs();
-            if (response.success && response.data) {
-                setLogs(response.data);
+            if (response.success && Array.isArray(response.data)) {
+                setLogs(response.data as AuditLog[]);
             }
         } catch (error) {
             console.error('Error fetching logs:', error);
         } finally {
             setIsLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        if (isAdmin) {
+            fetchLogs();
+        }
+    }, [isAdmin, fetchLogs]);
 
     if (!isAdmin) {
         return (

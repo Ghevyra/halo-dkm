@@ -65,8 +65,8 @@ export default function UsersPage() {
         setIsLoading(true);
         try {
             const response = await apiService.getUsers();
-            if (response.success && response.data) {
-                setUsers(response.data);
+            if (response.success && Array.isArray(response.data)) {
+                setUsers(response.data as UserData[]);
             }
         } catch (error) {
             console.error('Error fetching users:', error);
@@ -145,8 +145,9 @@ export default function UsersPage() {
             } else {
                 showToast(response.message || 'Gagal reset password', 'error');
             }
-        } catch (error: any) {
-            showToast(error?.response?.data?.message || 'Gagal reset password', 'error');
+        } catch (error: unknown) {
+            const err = error as { response?: { data?: { message?: string } } };
+            showToast(err?.response?.data?.message || 'Gagal reset password', 'error');
         } finally {
             setIsResetting(false);
         }

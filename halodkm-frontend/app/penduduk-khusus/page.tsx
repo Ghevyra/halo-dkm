@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -8,7 +8,7 @@ import { Toast, type ToastType } from '@/components/ui/Toast';
 import { apiService } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PendudukKhusus } from '@/types';
-import { UserCheck, Plus, Trash2, X, Download, Edit2, Phone, MapPin, Tag, FileText } from 'lucide-react';
+import { UserCheck, Plus, Trash2, X, Download, Edit2, Phone, MapPin, FileText } from 'lucide-react';
 
 const LABEL_OPTIONS = [
     { value: 'kontrak', label: 'Kontrak', color: 'bg-blue-100 text-blue-700' },
@@ -44,11 +44,7 @@ export default function PendudukKhususPage() {
 
     const isAdmin = user?.role === 'admin';
 
-    useEffect(() => {
-        fetchPenduduk();
-    }, [filterLabel]);
-
-    const fetchPenduduk = async () => {
+    const fetchPenduduk = useCallback(async () => {
         setIsLoading(true);
         try {
             const response = await apiService.getPendudukKhusus(filterLabel || undefined);
@@ -62,7 +58,11 @@ export default function PendudukKhususPage() {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [filterLabel]);
+
+    useEffect(() => {
+        fetchPenduduk();
+    }, [fetchPenduduk]);
 
     const resetForm = () => {
         setFormData({
@@ -103,10 +103,11 @@ export default function PendudukKhususPage() {
             resetForm();
             setShowForm(false);
             fetchPenduduk();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Failed to save penduduk khusus:', error);
-            if (error?.response?.data?.message) {
-                showToast(error.response.data.message, 'error');
+            const err = error as { response?: { data?: { message?: string } } };
+            if (err?.response?.data?.message) {
+                showToast(err.response.data.message, 'error');
             } else {
                 showToast('Gagal menyimpan data. Silakan coba lagi.', 'error');
             }
@@ -134,15 +135,14 @@ export default function PendudukKhususPage() {
     const exportToCSV = async (exportType: 'khusus' | 'semua') => {
         setIsExporting(true);
         try {
-            let rows: string[][] = [];
+            const rows: string[][] = [];
             const headers = ['Tipe', 'NIK', 'Nama', 'Jenis Kelamin', 'Alamat', 'No HP', 'Label/RT', 'Keterangan'];
 
             if (exportType === 'khusus' || exportType === 'semua') {
-                // Get penduduk khusus data
                 const pkResponse = await apiService.getPendudukKhusus();
                 if (pkResponse.success && pkResponse.data) {
                     pkResponse.data.data.forEach((p) => {
-                        const labelInfo = LABEL_OPTIONS.find(l => l.value === p.label);
+                        const labelInfo = LABEL_OPTIONS.find((l) => l.value === p.label);
                         rows.push([
                             'Penduduk Khusus',
                             p.nik,
@@ -151,33 +151,28 @@ export default function PendudukKhususPage() {
                             p.alamat || '-',
                             p.no_hp || '-',
                             labelInfo?.label || p.label,
-                            p.keterangan || '-'
+                            p.keterangan || '-',
                         ]);
                     });
                 }
             }
 
             if (exportType === 'semua') {
-                // Get penduduk tetap (family members)
-                const familiesResponse = await apiService.getFamilies();
-                if (familiesResponse.success && familiesResponse.data) {
-                    for (const family of familiesResponse.data) {
-                        const membersResponse = await apiService.getFamilyMembers(family.id);
-                        if (membersResponse.success && membersResponse.data) {
-                            membersResponse.data.forEach((m) => {
-                                rows.push([
-                                    'Penduduk Tetap',
-                                    m.nik,
-                                    m.nama,
-                                    m.jenis_kelamin,
-                                    family.alamat || '-',
-                                    family.no_hp || '-',
-                                    family.rt,
-                                    m.hubungan
-                                ]);
-                            });
-                        }
-                    }
+                const jamaahResponse = await apiService.getJamaahList();
+                if (jamaahResponse.success && Array.isArray(jamaahResponse.data)) {
+                    jamaahResponse.data.forEach((item) => {
+                        const record = item as unknown as Record<string, unknown>;
+                        rows.push([
+                            'Penduduk Tetap',
+                            String(record.nik || '-'),
+                            String(record.nama_lengkap || record.nama || '-'),
+                            String(record.jenis_kelamin || '-'),
+                            String(record.alamat || '-'),
+                            String(record.no_hp || '-'),
+                            String(record.rt || '-'),
+                            String(record.status_jamaah || record.hubungan || '-'),
+                        ]);
+                    });
                 }
             }
 
@@ -188,7 +183,7 @@ export default function PendudukKhususPage() {
 
             const csvContent = [
                 headers.join(','),
-                ...rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+                ...rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')),
             ].join('\n');
 
             const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -209,12 +204,12 @@ export default function PendudukKhususPage() {
     };
 
     const getLabelStyle = (label: string) => {
-        const option = LABEL_OPTIONS.find(l => l.value === label);
+        const option = LABEL_OPTIONS.find((l) => l.value === label);
         return option?.color || 'bg-gray-100 text-gray-700';
     };
 
     const getLabelText = (label: string) => {
-        const option = LABEL_OPTIONS.find(l => l.value === label);
+        const option = LABEL_OPTIONS.find((l) => l.value === label);
         return option?.label || label;
     };
 
@@ -324,7 +319,7 @@ export default function PendudukKhususPage() {
                                     <select
                                         className="input"
                                         value={formData.label}
-                                        onChange={(e) => setFormData({ ...formData, label: e.target.value as any })}
+                                        onChange={(e) => setFormData({ ...formData, label: e.target.value as 'kontrak' | 'pedagang' | 'warga_dusun_lain' })}
                                     >
                                         {LABEL_OPTIONS.map((option) => (
                                             <option key={option.value} value={option.value}>{option.label}</option>
